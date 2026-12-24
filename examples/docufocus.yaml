@@ -1,0 +1,10 @@
+preset: newspaper
+theme: archival-warm
+aspect: "16:9"
+fps: 24
+grain: 0.34
+vignette: 0.52
+highlight_color: "#e8b040"
+font_scale: 1.0
+output: docufocus-out.mp4
+export_srt: true

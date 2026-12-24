@@ -1,0 +1,193 @@
+{
+  "title": "Harbor Light Restored",
+  "source": "newspaper",
+  "theme": "archival-warm",
+  "aspect": "16:9",
+  "shots": [
+    {
+      "id": "establish",
+      "duration": 2.6,
+      "easing": "cubic",
+      "camera": {
+        "from": {
+          "x": 0.5,
+          "y": 0.11,
+          "zoom": 1.0
+        },
+        "to": {
+          "x": 0.5,
+          "y": 0.16013,
+          "zoom": 1.02339
+        }
+      },
+      "citation": {
+        "source": "The Evening Ledger",
+        "year": "8 November 1923",
+        "archive": "Lowhaven Municipal Reading Room",
+        "start": 0.25
+      },
+      "caption": "The Evening Ledger, 8 November 1923.",
+      "focus": {
+        "x": 0.04643,
+        "y": 0.1411,
+        "w": 0.90714,
+        "h": 0.03807
+      }
+    },
+    {
+      "id": "headline",
+      "duration": 3.2,
+      "easing": "cubic",
+      "camera": {
+        "from": {
+          "x": 0.5,
+          "y": 0.16013,
+          "zoom": 1.02339
+        },
+        "to": {
+          "x": 0.5,
+          "y": 0.16013,
+          "zoom": 1.04478
+        }
+      },
+      "highlights": [
+        {
+          "region": {
+            "x": 0.05643,
+            "y": 0.1451,
+            "w": 0.88714,
+            "h": 0.03007
+          },
+          "start": 0.28,
+          "duration": 1.05
+        }
+      ],
+      "callouts": [
+        {
+          "kind": "underline",
+          "region": {
+            "x": 0.05643,
+            "y": 0.1411,
+            "w": 0.88714,
+            "h": 0.03807
+          },
+          "start": 1.15,
+          "duration": 0.85
+        }
+      ],
+      "spotlight": {
+        "region": {
+          "x": 0.02643,
+          "y": 0.1211,
+          "w": 0.94714,
+          "h": 0.07807
+        },
+        "start": 0.18,
+        "fade": 0.4
+      },
+      "citation": {
+        "source": "The Evening Ledger",
+        "year": "8 November 1923",
+        "archive": "Lowhaven Municipal Reading Room",
+        "start": 0.25
+      },
+      "caption": "Harbor light restored after the autumn gale."
+    },
+    {
+      "id": "plate",
+      "duration": 3.0,
+      "easing": "cubic",
+      "camera": {
+        "from": {
+          "x": 0.5,
+          "y": 0.16013,
+          "zoom": 1.04478
+        },
+        "to": {
+          "x": 0.80744,
+          "y": 0.31243,
+          "zoom": 2.15
+        }
+      },
+      "callouts": [
+        {
+          "kind": "circle",
+          "region": {
+            "x": 0.6719,
+            "y": 0.23844,
+            "w": 0.27107,
+            "h": 0.14797
+          },
+          "start": 1.55,
+          "duration": 0.85
+        }
+      ],
+      "spotlight": {
+        "region": {
+          "x": 0.6619,
+          "y": 0.22844,
+          "w": 0.29107,
+          "h": 0.16797
+        },
+        "start": 1.35,
+        "fade": 0.3
+      },
+      "citation": {
+        "source": "The Evening Ledger",
+        "year": "8 November 1923",
+        "archive": "Lowhaven Municipal Reading Room",
+        "start": 0.25
+      },
+      "caption": "The north light, photographed at dusk."
+    },
+    {
+      "id": "column",
+      "duration": 2.8,
+      "easing": "cubic",
+      "camera": {
+        "from": {
+          "x": 0.80744,
+          "y": 0.31243,
+          "zoom": 2.15
+        },
+        "to": {
+          "x": 0.19196,
+          "y": 0.27772,
+          "zoom": 2.05
+        }
+      },
+      "highlights": [
+        {
+          "region": {
+            "x": 0.04643,
+            "y": 0.22844,
+            "w": 0.29107,
+            "h": 0.09854
+          },
+          "start": 1.15,
+          "duration": 0.85
+        }
+      ],
+      "callouts": [
+        {
+          "kind": "underline",
+          "region": {
+            "x": 0.04643,
+            "y": 0.22844,
+            "w": 0.29107,
+            "h": 0.09854
+          },
+          "start": 1.85,
+          "duration": 0.7
+        }
+      ],
+      "citation": {
+        "source": "The Evening Ledger",
+        "year": "8 November 1923",
+        "archive": "Lowhaven Municipal Reading Room",
+        "start": 0.25
+      },
+      "caption": "Keepers reported the lens unharmed."
+    }
+  ]
+}
