@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from docufocus._output import staged_output
 from docufocus.project import Project
 from docufocus.render import iter_frame_times, render_frame
 from docufocus.srt import write_srt
@@ -52,48 +53,48 @@ def export_mp4(
     frames_dir: str | Path | None = None,
 ) -> Path:
     ffmpeg = require_ffmpeg()
-    out = Path(output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp_ctx = tempfile.TemporaryDirectory(prefix="docufocus-") if frames_dir is None else None
-    try:
-        frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
-        if frames_dir is None or not any(frame_root.glob("frame_*.png")):
-            write_frames(project, frame_root, size=size)
-        pattern = str(frame_root / "frame_%05d.png")
-        cmd = [
-            ffmpeg,
-            "-y",
-            "-framerate",
-            str(project.fps),
-            "-i",
-            pattern,
-        ]
-        audio = project.settings.audio
-        if audio:
-            audio_path = Path(audio)
-            if not audio_path.is_file():
-                raise ExportError(f"Audio file not found: {audio_path}")
-            cmd += ["-i", str(audio_path), "-c:a", "aac", "-shortest"]
-        cmd += [
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "18",
-            "-preset",
-            "medium",
-            "-movflags",
-            "+faststart",
-            str(out),
-        ]
-        _run(cmd)
-    finally:
-        if tmp_ctx is not None:
-            tmp_ctx.cleanup()
-    if project.settings.export_srt:
-        write_srt(project.timeline(), out.with_suffix(".srt"))
-    return out
+    final = Path(output)
+    with staged_output(final) as out:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="docufocus-") if frames_dir is None else None
+        try:
+            frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
+            if frames_dir is None or not any(frame_root.glob("frame_*.png")):
+                write_frames(project, frame_root, size=size)
+            pattern = str(frame_root / "frame_%05d.png")
+            cmd = [
+                ffmpeg,
+                "-y",
+                "-framerate",
+                str(project.fps),
+                "-i",
+                pattern,
+            ]
+            audio = project.settings.audio
+            if audio:
+                audio_path = Path(audio)
+                if not audio_path.is_file():
+                    raise ExportError(f"Audio file not found: {audio_path}")
+                cmd += ["-i", str(audio_path), "-c:a", "aac", "-shortest"]
+            cmd += [
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "18",
+                "-preset",
+                "medium",
+                "-movflags",
+                "+faststart",
+                str(out),
+            ]
+            _run(cmd)
+        finally:
+            if tmp_ctx is not None:
+                tmp_ctx.cleanup()
+        if project.settings.export_srt:
+            write_srt(project.timeline(), out.with_suffix(".srt"))
+        return final
 
 
 def export_gif(
@@ -103,60 +104,62 @@ def export_gif(
     frames_dir: str | Path | None = None,
 ) -> Path:
     ffmpeg = require_ffmpeg()
-    out = Path(output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp_ctx = tempfile.TemporaryDirectory(prefix="docufocus-gif-") if frames_dir is None else None
-    palette_ctx = tempfile.TemporaryDirectory(prefix="docufocus-pal-")
-    try:
-        frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
-        if frames_dir is None or not any(frame_root.glob("frame_*.png")):
-            write_frames(project, frame_root, size=size)
-        pattern = str(frame_root / "frame_%05d.png")
-        palette = Path(palette_ctx.name) / "palette.png"
-        fps = project.fps
-        _run(
-            [
-                ffmpeg,
-                "-y",
-                "-framerate",
-                str(fps),
-                "-i",
-                pattern,
-                "-vf",
-                "palettegen=stats_mode=diff",
-                str(palette),
-            ]
+    final = Path(output)
+    with staged_output(final) as out:
+        tmp_ctx = (
+            tempfile.TemporaryDirectory(prefix="docufocus-gif-") if frames_dir is None else None
         )
-        _run(
-            [
-                ffmpeg,
-                "-y",
-                "-framerate",
-                str(fps),
-                "-i",
-                pattern,
-                "-i",
-                str(palette),
-                "-lavfi",
-                "paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
-                str(out),
-            ]
-        )
-    finally:
-        if tmp_ctx is not None:
-            tmp_ctx.cleanup()
-        palette_ctx.cleanup()
-    if project.settings.export_srt:
-        write_srt(project.timeline(), out.with_suffix(".srt"))
-    return out
+        palette_ctx = tempfile.TemporaryDirectory(prefix="docufocus-pal-")
+        try:
+            frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
+            if frames_dir is None or not any(frame_root.glob("frame_*.png")):
+                write_frames(project, frame_root, size=size)
+            pattern = str(frame_root / "frame_%05d.png")
+            palette = Path(palette_ctx.name) / "palette.png"
+            fps = project.fps
+            _run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-framerate",
+                    str(fps),
+                    "-i",
+                    pattern,
+                    "-vf",
+                    "palettegen=stats_mode=diff",
+                    str(palette),
+                ]
+            )
+            _run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-framerate",
+                    str(fps),
+                    "-i",
+                    pattern,
+                    "-i",
+                    str(palette),
+                    "-lavfi",
+                    "paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+                    str(out),
+                ]
+            )
+        finally:
+            if tmp_ctx is not None:
+                tmp_ctx.cleanup()
+            palette_ctx.cleanup()
+        if project.settings.export_srt:
+            write_srt(project.timeline(), out.with_suffix(".srt"))
+        return final
 
 
 def export_preview_png(project: Project, time_s: float, output: str | Path, size=None) -> Path:
-    out = Path(output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    frame = render_frame(project, time_s, size=size)
-    frame.save(out, format="PNG")
-    return out
+    final = Path(output)
+    with staged_output(final) as out:
+        frame = render_frame(project, time_s, size=size)
+        frame.save(out, format="PNG")
+        return final
 
 
 def frame_to_png_bytes(frame: Image.Image) -> bytes:

@@ -153,3 +153,11 @@ python3 scripts/build_docs.py
 ## License
 
 MIT. See [LICENSE](LICENSE). Homepage: https://github.com/proofgauge/docufocus
+
+## Replacing an existing export
+
+For preview images and documentary animations, choose a regular file in a writable directory with enough room for a new copy. The exporter prepares the replacement beside the destination. It only replaces the previous file after a successful write and a nonempty result. An intentionally empty SRT is permitted. Symlinks and directory destinations are rejected for these file outputs. A nonempty file can still contain invalid media.
+
+When a movie requests an SRT, both files are prepared together. A failed movie rename restores the prior subtitle or removes a newly created one. The two renames are separate, so a power loss or simultaneous writer can still leave mismatched files.
+
+Covered entry points include `export_mp4`, `export_gif`, `export_preview_png`. Run `python -m pytest -q tests/test_output_commit.py` to exercise interrupted and successful writes.
