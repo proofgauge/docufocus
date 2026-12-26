@@ -10,13 +10,16 @@ from pathlib import Path
 from PIL import Image
 
 from docufocus._output import staged_output
+from docufocus._sequence import (
+    ExportError,
+    frame_paths,
+    project_digest,
+    staged_frames,
+    verify_receipt,
+)
 from docufocus.project import Project
 from docufocus.render import iter_frame_times, render_frame
 from docufocus.srt import write_srt
-
-
-class ExportError(RuntimeError):
-    pass
 
 
 def require_ffmpeg() -> str:
@@ -30,15 +33,15 @@ def write_frames(
     project: Project, directory: str | Path, size: tuple[int, int] | None = None
 ) -> list[Path]:
     out_dir = Path(directory)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    paths: list[Path] = []
-    for index, time_s in enumerate(iter_frame_times(project)):
-        frame = render_frame(project, time_s, size=size)
-        path = out_dir / f"frame_{index:05d}.png"
-        with staged_output(path) as staged:
-            frame.save(staged, format="PNG")
-        paths.append(path)
-    return paths
+    times = iter_frame_times(project)
+    key = project_digest(project, size or project.frame_size())
+    with staged_frames(out_dir, len(times), key) as files:
+        for time_s, path in zip(times, files, strict=True):
+            frame = render_frame(project, time_s, size=size)
+            if frame.size != (size or project.frame_size()):
+                raise ExportError(f"Unexpected frame dimensions at {path}")
+            frame.save(path, format="PNG")
+    return frame_paths(out_dir, len(times))
 
 
 def _run(cmd: list[str]) -> None:
@@ -56,6 +59,7 @@ def _sequence(directory: Path, project: Project, size: tuple[int, int] | None) -
     paths = list(directory.glob("frame_*.png"))
     if len(paths) != expected:
         raise ExportError(f"Expected {expected} frames in {directory}, found {len(paths)}")
+    verify_receipt(directory, frame_paths(directory, expected), project_digest(project, dimensions))
     for index in range(len(paths)):
         path = directory / f"frame_{index:05d}.png"
         if not path.is_file():
@@ -71,7 +75,7 @@ def _sequence(directory: Path, project: Project, size: tuple[int, int] | None) -
                 frame.verify()
         except (OSError, SyntaxError) as exc:
             raise ExportError(f"Invalid frame {path}") from exc
-    return str(directory / "frame_%05d.png"), len(paths)
+    return str(Path(str(directory).replace("%", "%%")) / "frame_%05d.png"), len(paths)
 
 
 def export_mp4(

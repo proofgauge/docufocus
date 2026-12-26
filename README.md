@@ -168,7 +168,21 @@ Use a separate folder for each cut. MP4 and GIF export check that the numbered
 PNGs start at `frame_00000.png`, have no gaps and use one frame size.
 The number of images and their size must also match the requested project.
 A folder without frames is populated automatically.
-A project change that leaves the same filenames and sizes cannot be detected.
-Regenerate those frames in a fresh directory. Files are replaced individually.
+A DocuFocus export records a fingerprint of the source pixels, storyboard,
+render settings, output size and renderer version. Reusing frames after a
+visual change now raises an error. Adding audio or toggling SRT output is
+safe without a new render. External font changes are outside this check.
 For MP4, a short audio track is padded with silence. The video controls the
 duration and the first audio stream is used even if the audio file has cover art.
+
+Starting with this version, keep `.docufocus-frames.json` with the sequence.
+It records checksums for the numbered PNGs. Replacing a frame with an
+unrelated image of the same size or losing the last frame stops export.
+Older and hand-made folders without the manifest retain structural checks only.
+
+A render stages the full PNG sequence before publishing it. Allow space for
+the previous and new sequences. A shorter cut needs a fresh directory so no
+existing frames are silently deleted. A normal failure restores earlier files.
+During the final file-by-file update, avoid other readers and writers.
+If a power loss leaves `.docufocus-writing`, preserve its `previous` subfolder
+for recovery and render again in an empty directory.
