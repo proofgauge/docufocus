@@ -161,3 +161,14 @@ For preview images and documentary animations, choose a regular file in a writab
 When a movie requests an SRT, both files are prepared together. A failed movie rename restores the prior subtitle or removes a newly created one. The two renames are separate, so a power loss or simultaneous writer can still leave mismatched files.
 
 Covered entry points include `export_mp4`, `export_gif`, `export_preview_png`. Run `python -m pytest -q tests/test_output_commit.py` to exercise interrupted and successful writes.
+
+## Reusing frame directories
+
+Use a separate folder for each cut. MP4 and GIF export check that the numbered
+PNGs start at `frame_00000.png`, have no gaps and use one frame size.
+The number of images and their size must also match the requested project.
+A folder without frames is populated automatically.
+A project change that leaves the same filenames and sizes cannot be detected.
+Regenerate those frames in a fresh directory. Files are replaced individually.
+For MP4, a short audio track is padded with silence. The video controls the
+duration and the first audio stream is used even if the audio file has cover art.

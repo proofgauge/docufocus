@@ -35,7 +35,8 @@ def write_frames(
     for index, time_s in enumerate(iter_frame_times(project)):
         frame = render_frame(project, time_s, size=size)
         path = out_dir / f"frame_{index:05d}.png"
-        frame.save(path, format="PNG")
+        with staged_output(path) as staged:
+            frame.save(staged, format="PNG")
         paths.append(path)
     return paths
 
@@ -44,6 +45,33 @@ def _run(cmd: list[str]) -> None:
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise ExportError(proc.stderr.strip() or "FFmpeg failed")
+
+
+def _sequence(directory: Path, project: Project, size: tuple[int, int] | None) -> tuple[str, int]:
+    """Reject gaps and mixed frame sizes before FFmpeg silently truncates the clip."""
+    expected = len(iter_frame_times(project))
+    dimensions = size or project.frame_size()
+    if not any(directory.glob("frame_*.png")):
+        write_frames(project, directory, size=size)
+    paths = list(directory.glob("frame_*.png"))
+    if len(paths) != expected:
+        raise ExportError(f"Expected {expected} frames in {directory}, found {len(paths)}")
+    for index in range(len(paths)):
+        path = directory / f"frame_{index:05d}.png"
+        if not path.is_file():
+            raise ExportError(f"Missing frame {path}")
+        try:
+            with Image.open(path) as frame:
+                if frame.format != "PNG":
+                    raise ExportError(f"Expected a PNG frame at {path}")
+                if dimensions is None:
+                    dimensions = frame.size
+                if frame.size != dimensions:
+                    raise ExportError(f"Expected {dimensions} pixels at {path}, found {frame.size}")
+                frame.verify()
+        except (OSError, SyntaxError) as exc:
+            raise ExportError(f"Invalid frame {path}") from exc
+    return str(directory / "frame_%05d.png"), len(paths)
 
 
 def export_mp4(
@@ -57,13 +85,12 @@ def export_mp4(
     with staged_output(final) as out:
         tmp_ctx = tempfile.TemporaryDirectory(prefix="docufocus-") if frames_dir is None else None
         try:
-            frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
-            if frames_dir is None or not any(frame_root.glob("frame_*.png")):
-                write_frames(project, frame_root, size=size)
-            pattern = str(frame_root / "frame_%05d.png")
+            frame_root = Path(frames_dir) if frames_dir is not None else Path(tmp_ctx.name)  # type: ignore[union-attr]
+            pattern, frame_count = _sequence(frame_root, project, size)
             cmd = [
                 ffmpeg,
                 "-y",
+                "-xerror",
                 "-framerate",
                 str(project.fps),
                 "-i",
@@ -74,7 +101,8 @@ def export_mp4(
                 audio_path = Path(audio)
                 if not audio_path.is_file():
                     raise ExportError(f"Audio file not found: {audio_path}")
-                cmd += ["-i", str(audio_path), "-c:a", "aac", "-shortest"]
+                cmd += ["-i", str(audio_path), "-map", "0:v:0", "-map", "1:a:0"]
+                cmd += ["-c:a", "aac", "-af", "apad", "-t", f"{frame_count / project.fps:.9f}"]
             cmd += [
                 "-c:v",
                 "libx264",
@@ -111,16 +139,15 @@ def export_gif(
         )
         palette_ctx = tempfile.TemporaryDirectory(prefix="docufocus-pal-")
         try:
-            frame_root = Path(frames_dir) if frames_dir else Path(tmp_ctx.name)  # type: ignore[union-attr]
-            if frames_dir is None or not any(frame_root.glob("frame_*.png")):
-                write_frames(project, frame_root, size=size)
-            pattern = str(frame_root / "frame_%05d.png")
+            frame_root = Path(frames_dir) if frames_dir is not None else Path(tmp_ctx.name)  # type: ignore[union-attr]
+            pattern, _ = _sequence(frame_root, project, size)
             palette = Path(palette_ctx.name) / "palette.png"
             fps = project.fps
             _run(
                 [
                     ffmpeg,
                     "-y",
+                    "-xerror",
                     "-framerate",
                     str(fps),
                     "-i",
@@ -134,6 +161,7 @@ def export_gif(
                 [
                     ffmpeg,
                     "-y",
+                    "-xerror",
                     "-framerate",
                     str(fps),
                     "-i",
