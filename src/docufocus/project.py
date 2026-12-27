@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+import math
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from PIL import Image
@@ -42,6 +43,8 @@ class Project:
     theme: Theme
     highlight_rgb: tuple[int, int, int]
     source_label: str
+    # Retain file origins only in memory, outside the frame receipt and storyboard.
+    input_paths: tuple[Path, ...] = field(default=(), repr=False, compare=False)
 
     @property
     def duration(self) -> float:
@@ -108,6 +111,13 @@ def build_project(
     settings: RenderSettings | None = None,
 ) -> Project:
     settings = settings or RenderSettings()
+    if settings.duration is not None and (
+        settings.duration <= 0 or not math.isfinite(settings.duration)
+    ):
+        raise ValueError("Duration must be positive and finite")
+    if settings.width is not None and settings.width < 2:
+        raise ValueError("Width must be at least two pixels")
+    inputs: list[Path] = []
     asset = None
     board: Storyboard | None = None
 
@@ -115,9 +125,11 @@ def build_project(
         board = storyboard
     elif storyboard:
         board = load_storyboard(storyboard)
+        inputs.append(Path(storyboard).absolute())
 
     if image:
         asset = load_user_image(image)
+        inputs.append(Path(image).absolute())
     elif preset:
         asset = generate_preset(preset)
     elif board and board.source and board.source not in {"user"}:
@@ -127,6 +139,7 @@ def build_project(
             source_path = Path(board.source)
             if source_path.is_file():
                 asset = load_user_image(source_path)
+                inputs.append(source_path.absolute())
             else:
                 raise FileNotFoundError(
                     f"Storyboard source '{board.source}' is neither a preset nor a file"
@@ -141,7 +154,11 @@ def build_project(
     theme = get_theme(theme_name)
 
     aspect = settings.aspect or board.aspect or "16:9"
-    fps = settings.fps or board.fps or 24
+    fps = settings.fps if settings.fps is not None else board.fps
+    if fps is None:
+        fps = 24
+    if not isinstance(fps, int) or fps <= 0:
+        raise ValueError("Frame rate must be a positive integer")
     settings = replace(settings, aspect=aspect, fps=fps, theme=theme_name)
 
     highlight = settings.highlight_color or board.highlight_color
@@ -154,6 +171,7 @@ def build_project(
         theme=theme,
         highlight_rgb=highlight_rgb,
         source_label=asset.name,
+        input_paths=tuple(inputs),
     )
     # Fit authored and generated boards alike so 9:16 masters keep readable width.
     project.storyboard = fit_storyboard(board, asset.image.size, project.frame_size())

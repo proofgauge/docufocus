@@ -59,6 +59,11 @@ def merge_config(cli: dict[str, Any], file_data: dict[str, Any] | None = None) -
     theme = _pick(cli.get("theme"), data, "theme", None)
     aspect = _pick(cli.get("aspect"), data, "aspect", None)
     fps = _pick(cli.get("fps"), data, "fps", None)
+    export_srt = _pick(cli.get("export_srt"), data, "export_srt", False)
+    if isinstance(export_srt, str) and export_srt.lower() in {"true", "false"}:
+        export_srt = export_srt.lower() == "true"
+    if not isinstance(export_srt, bool):
+        raise ValueError("export_srt must be true or false")
     settings = RenderSettings(
         theme=None if theme is None else str(theme),
         aspect=None if aspect is None else str(aspect),
@@ -87,7 +92,7 @@ def merge_config(cli: dict[str, Any], file_data: dict[str, Any] | None = None) -
         ),
         jitter=float(_pick(cli.get("jitter"), data, "jitter", 0.55)),
         audio=_pick(cli.get("audio"), data, "audio", None),
-        export_srt=bool(_pick(cli.get("export_srt"), data, "export_srt", False)),
+        export_srt=export_srt,
     )
     preset = _pick(cli.get("preset"), data, "preset", None)
     image = _pick(cli.get("image"), data, "image", None)

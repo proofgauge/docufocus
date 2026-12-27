@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from docufocus._output import staged_output
 from docufocus.storyboard import Storyboard
 
 
@@ -43,5 +44,8 @@ def storyboard_to_srt(board: Storyboard) -> str:
 
 def write_srt(board: Storyboard, path: str | Path) -> Path:
     out = Path(path)
-    out.write_text(storyboard_to_srt(board), encoding="utf-8")
+    text = storyboard_to_srt(board)
+    with staged_output(out, allow_empty=True) as staged:
+        if staged.write_text(text, encoding="utf-8") != len(text):
+            raise OSError("Incomplete subtitle write")
     return out

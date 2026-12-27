@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -235,8 +236,8 @@ def _parse_shot(raw: Any, index: int, previous_to: CameraPose) -> Shot:
     pose_from = parse_pose(camera.get("from", raw.get("from")), previous_to)
     pose_to = parse_pose(camera.get("to", raw.get("to")), pose_from)
     duration = float(raw.get("duration", 3.0))
-    if duration <= 0:
-        raise ValueError(f"shot {index} duration must be positive")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError(f"shot {index} duration must be positive and finite")
     highlight_raw = raw.get("highlight", raw.get("highlights"))
     callout_raw = raw.get("callout", raw.get("callouts"))
     highlights = [_parse_highlight(item) for item in _as_list(highlight_raw)]

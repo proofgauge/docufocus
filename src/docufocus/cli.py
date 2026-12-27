@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
+import yaml
+
+from docufocus._output import staged_output
 from docufocus.config import load_config_file, merge_config
 from docufocus.export import (
     ExportError,
+    check_movie_paths,
     export_gif,
     export_mp4,
     export_preview_png,
@@ -123,6 +128,8 @@ def _project_from_args(args: argparse.Namespace):
         storyboard=cfg.storyboard,
         settings=settings,
     )
+    if cfg.config_path:
+        project.input_paths += (Path(cfg.config_path).absolute(),)
     return cfg, project
 
 
@@ -136,19 +143,22 @@ def cmd_render(args: argparse.Namespace) -> int:
             export_preview_png(project, time_s, output)
             print(f"Wrote {output}")
             return 0
+        if suffix in {"", ".pngs"} or output.is_dir() or str(cfg.output).endswith("/"):
+            target = Path(cfg.frames_dir or "docufocus-frames") if suffix == ".pngs" else output
+            if cfg.frames_dir and Path(cfg.frames_dir).resolve() != target.resolve():
+                raise ValueError("Choose one frames directory for a frames-only render")
+            write_frames(project, target)
+            print(f"Wrote frames to {target}")
+            return 0
+        if suffix not in {".mp4", ".gif"}:
+            output = output.with_suffix(".mp4")
+        check_movie_paths(project, output, cfg.frames_dir, gif=suffix == ".gif")
         if cfg.frames_dir:
             write_frames(project, cfg.frames_dir)
             print(f"Wrote frames to {cfg.frames_dir}")
         if suffix == ".gif":
             export_gif(project, output, frames_dir=cfg.frames_dir)
-        elif suffix in {"", ".pngs"} or output.is_dir() or str(cfg.output).endswith("/"):
-            target = output if suffix == "" else Path(cfg.frames_dir or "docufocus-frames")
-            write_frames(project, target)
-            print(f"Wrote frames to {target}")
-            return 0
         else:
-            if suffix != ".mp4":
-                output = output.with_suffix(".mp4")
             export_mp4(project, output, frames_dir=cfg.frames_dir)
         print(f"Wrote {output}")
         if project.settings.export_srt:
@@ -183,21 +193,27 @@ def cmd_samples(args: argparse.Namespace) -> int:
     for name in names:
         asset = generate_preset(name)
         path = out / f"{asset.name}.png"
-        asset.image.save(path, format="PNG")
+        with staged_output(path) as staged:
+            asset.image.save(staged, format="PNG")
         print(f"Wrote {path}")
     return 0
 
 
 def cmd_init_storyboard(args: argparse.Namespace) -> int:
-    import yaml
-
     from docufocus.framing import fit_storyboard
     from docufocus.samples.catalog import default_storyboard
 
     asset = generate_preset(args.preset)
     board = fit_storyboard(default_storyboard(asset), asset.image.size, (1280, 720))
     path = Path(args.output)
-    path.write_text(yaml.safe_dump(storyboard_to_dict(board), sort_keys=False), encoding="utf-8")
+    data = storyboard_to_dict(board)
+    if path.suffix.lower() == ".json":
+        text = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    else:
+        text = yaml.safe_dump(data, sort_keys=False)
+    with staged_output(path) as staged:
+        if staged.write_text(text, encoding="utf-8") != len(text):
+            raise OSError("Incomplete storyboard write")
     print(f"Wrote {path}")
     return 0
 
@@ -244,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_themes(args)
         parser.print_help()
         return 1
-    except (FileNotFoundError, ValueError) as exc:
+    except (OSError, ValueError, OverflowError, RuntimeError, yaml.YAMLError) as exc:
         print(f"docufocus: {exc}", file=sys.stderr)
         return 2
 
