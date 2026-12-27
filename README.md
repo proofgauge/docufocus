@@ -186,3 +186,34 @@ existing frames are silently deleted. A normal failure restores earlier files.
 During the final file-by-file update, avoid other readers and writers.
 If a power loss leaves `.docufocus-writing`, preserve its `previous` subfolder
 for recovery and render again in an empty directory.
+
+### Keeping original documents separate from exports
+
+Use a separate name for your preview, movie, subtitles and frame files.
+The CLI checks the final extension, including the implicit `.png` for
+previews, before rendering. Movie output, optional SRT and frame destinations
+are checked against the image, file-based storyboard, CLI configuration
+and audio. This also covers hard links and aliased parent directories.
+With Python, use `build_project(image=..., storyboard=...)` to retain input
+paths in memory. The frame manifest never lists these paths.
+
+```sh
+docufocus preview --image page.jpg --width 640 --time 1 -o review/page.png
+docufocus render --image page.jpg --duration 3 --fps 24 --frames-dir review/frames -o review/page.mp4
+docufocus init-storyboard --preset manuscript -o review/board.json
+```
+
+The image loader applies EXIF orientation before framing the document.
+Starter storyboards with a `.json` extension contain JSON and other names use
+YAML. Set `export_srt` to `true` or `false` in the config. A quoted
+`"false"` also leaves the SRT untouched. Sample images, starter boards and
+standalone SRT files each replace their destination only after a complete
+write. Keep a backup and avoid simultaneous edits or file moves. A completed
+frames directory can remain if the subsequent movie encode fails.
+
+GIF uses whole centiseconds. At 8 fps a two-frame clip lasts 250 ms and
+at 24 fps a four-frame clip lasts 170 ms. Viewers may stretch short delays.
+Choose 1 to 100 fps for GIF and a positive duration for each shot.
+
+Run `python -m pytest tests/test_input_paths.py` with FFmpeg on the path
+to check aliases, interrupted saves, photo orientation and real encodes.

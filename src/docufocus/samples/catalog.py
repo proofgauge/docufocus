@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 from docufocus.camera import CameraPose
 from docufocus.geometry import Rect
@@ -329,8 +329,8 @@ def load_user_image(path: str | Path) -> SampleAsset:
     file_path = Path(path)
     if not file_path.is_file():
         raise FileNotFoundError(f"Image not found: {file_path}")
-    image = Image.open(file_path)
-    image = image.convert("RGB")
+    with Image.open(file_path) as original:
+        image = ImageOps.exif_transpose(original).convert("RGB")
     w, h = image.size
     if w < 8 or h < 8:
         raise ValueError("Image is too small to animate")

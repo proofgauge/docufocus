@@ -28,23 +28,23 @@ def test_proof_assets_exist_and_fit_limits() -> None:
 
 
 def test_demo_gif_keeps_red_ink_callouts() -> None:
-    gif = Image.open(ROOT / "docs" / "demo.gif")
-    red_frames = 0
-    peak = 0
-    for index in range(gif.n_frames):
-        gif.seek(index)
-        arr = np.asarray(gif.convert("RGB")).astype(np.int16)
-        red = (
-            (arr[:, :, 0] > 110)
-            & (arr[:, :, 0] > arr[:, :, 1] + 35)
-            & (arr[:, :, 0] > arr[:, :, 2] + 35)
-            & (arr[:, :, 1] < 110)
-        )
-        count = int(red.sum())
-        peak = max(peak, count)
-        if count > 80:
-            red_frames += 1
-    assert gif.n_frames >= 30
+    with Image.open(ROOT / "docs" / "demo.gif") as gif:
+        red_frames = 0
+        peak = 0
+        for index in range(gif.n_frames):
+            gif.seek(index)
+            arr = np.asarray(gif.convert("RGB")).astype(np.int16)
+            red = (
+                (arr[:, :, 0] > 110)
+                & (arr[:, :, 0] > arr[:, :, 1] + 35)
+                & (arr[:, :, 0] > arr[:, :, 2] + 35)
+                & (arr[:, :, 1] < 110)
+            )
+            count = int(red.sum())
+            peak = max(peak, count)
+            if count > 80:
+                red_frames += 1
+        assert gif.n_frames >= 30
     assert red_frames >= 8
     assert peak > 400
 

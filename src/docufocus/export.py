@@ -5,12 +5,14 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 from PIL import Image
 
 from docufocus._output import staged_output
 from docufocus._sequence import (
+    MANIFEST,
     ExportError,
     frame_paths,
     project_digest,
@@ -29,11 +31,66 @@ def require_ffmpeg() -> str:
     return path
 
 
+def _check_destinations(
+    project: Project, destinations: Iterable[Path], extra_inputs: Iterable[Path] = ()
+) -> None:
+    """Compare names and filesystem identities before publishing any files."""
+    sources = list(getattr(project, "input_paths", ()))
+    audio = getattr(getattr(project, "settings", None), "audio", None)
+    if audio:
+        sources.append(Path(audio))
+    sources.extend(extra_inputs)
+    names = {p.resolve() for p in sources}
+    identities: set[tuple[int, int]] = set()
+    for path in sources:
+        if path.is_file():
+            info = path.stat()
+            identities.add((info.st_dev, info.st_ino))
+    for dest in destinations:
+        if dest.is_symlink() or (dest.exists() and not dest.is_file()):
+            raise ValueError(f"Choose a regular output file: {dest}")
+        if dest.resolve() in names:
+            raise ValueError(f"Choose a separate output file: {dest}")
+        if dest.is_file():
+            info = dest.stat()
+            if (info.st_dev, info.st_ino) in identities:
+                raise ValueError(f"Choose a separate output file: {dest}")
+
+
+def check_movie_paths(
+    project: Project, output: Path, frames_dir: str | Path | None = None, *, gif: bool = False
+) -> None:
+    """Validate the final movie and optional SRT even before CLI frame generation."""
+    targets = [output]
+    if project.settings.export_srt:
+        sidecar = output.with_suffix(".srt")
+        if output == sidecar or (
+            output.is_file() and sidecar.is_file() and output.samefile(sidecar)
+        ):
+            raise ValueError("Choose separate movie and subtitle files")
+        targets.append(sidecar)
+    frames = []
+    if frames_dir is not None:
+        directory = Path(frames_dir)
+        if not directory.is_dir() and directory.exists():
+            raise ValueError(f"Expected a frame directory: {directory}")
+        if any(directory.resolve() == path.resolve() for path in targets):
+            raise ValueError("Choose a frame directory separate from the movie and subtitles")
+        frames = frame_paths(directory, len(iter_frame_times(project)))
+        frames.append(directory / MANIFEST)
+    _check_destinations(project, targets, frames)
+    if gif and project.fps > 100:
+        raise ValueError("Choose at most 100 fps for a GIF with centisecond delays")
+    if not gif and project.settings.audio and not Path(project.settings.audio).is_file():
+        raise ExportError(f"Audio file not found: {project.settings.audio}")
+
+
 def write_frames(
     project: Project, directory: str | Path, size: tuple[int, int] | None = None
 ) -> list[Path]:
     out_dir = Path(directory)
     times = iter_frame_times(project)
+    _check_destinations(project, [*frame_paths(out_dir, len(times)), out_dir / MANIFEST])
     key = project_digest(project, size or project.frame_size())
     with staged_frames(out_dir, len(times), key) as files:
         for time_s, path in zip(times, files, strict=True):
@@ -84,8 +141,9 @@ def export_mp4(
     size: tuple[int, int] | None = None,
     frames_dir: str | Path | None = None,
 ) -> Path:
-    ffmpeg = require_ffmpeg()
     final = Path(output)
+    check_movie_paths(project, final, frames_dir)
+    ffmpeg = require_ffmpeg()
     with staged_output(final) as out:
         tmp_ctx = tempfile.TemporaryDirectory(prefix="docufocus-") if frames_dir is None else None
         try:
@@ -103,9 +161,7 @@ def export_mp4(
             audio = project.settings.audio
             if audio:
                 audio_path = Path(audio)
-                if not audio_path.is_file():
-                    raise ExportError(f"Audio file not found: {audio_path}")
-                cmd += ["-i", str(audio_path), "-map", "0:v:0", "-map", "1:a:0"]
+                cmd += ["-i", str(audio_path.absolute()), "-map", "0:v:0", "-map", "1:a:0"]
                 cmd += ["-c:a", "aac", "-af", "apad", "-t", f"{frame_count / project.fps:.9f}"]
             cmd += [
                 "-c:v",
@@ -135,8 +191,9 @@ def export_gif(
     size: tuple[int, int] | None = None,
     frames_dir: str | Path | None = None,
 ) -> Path:
-    ffmpeg = require_ffmpeg()
     final = Path(output)
+    check_movie_paths(project, final, frames_dir, gif=True)
+    ffmpeg = require_ffmpeg()
     with staged_output(final) as out:
         tmp_ctx = (
             tempfile.TemporaryDirectory(prefix="docufocus-gif-") if frames_dir is None else None
@@ -144,9 +201,14 @@ def export_gif(
         palette_ctx = tempfile.TemporaryDirectory(prefix="docufocus-pal-")
         try:
             frame_root = Path(frames_dir) if frames_dir is not None else Path(tmp_ctx.name)  # type: ignore[union-attr]
-            pattern, _ = _sequence(frame_root, project, size)
+            pattern, count = _sequence(frame_root, project, size)
             palette = Path(palette_ctx.name) / "palette.png"
             fps = project.fps
+            # GIF ticks are centiseconds. FFmpeg rounds a positive half-tick
+            # up, including the start of the last frame (e.g. 125 ms at 8 fps).
+            end = (200 * count + fps) // (2 * fps)
+            last = (200 * (count - 1) + fps) // (2 * fps)
+            delay = max(1, end - last)
             _run(
                 [
                     ffmpeg,
@@ -174,6 +236,8 @@ def export_gif(
                     str(palette),
                     "-lavfi",
                     "paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+                    "-final_delay",
+                    str(delay),
                     str(out),
                 ]
             )
@@ -188,6 +252,7 @@ def export_gif(
 
 def export_preview_png(project: Project, time_s: float, output: str | Path, size=None) -> Path:
     final = Path(output)
+    _check_destinations(project, [final])
     with staged_output(final) as out:
         frame = render_frame(project, time_s, size=size)
         frame.save(out, format="PNG")
