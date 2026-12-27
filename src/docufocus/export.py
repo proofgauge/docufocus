@@ -49,10 +49,13 @@ def _check_destinations(
     for dest in destinations:
         if dest.is_symlink() or (dest.exists() and not dest.is_file()):
             raise ValueError(f"Choose a regular output file: {dest}")
-        if dest.resolve() in names:
+        # Resolve before looking up identity. A future parent followed by
+        # ".." can otherwise mask a hard link until we create that parent.
+        target = dest.resolve()
+        if target in names:
             raise ValueError(f"Choose a separate output file: {dest}")
-        if dest.is_file():
-            info = dest.stat()
+        if target.is_file():
+            info = target.stat()
             if (info.st_dev, info.st_ino) in identities:
                 raise ValueError(f"Choose a separate output file: {dest}")
 

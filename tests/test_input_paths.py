@@ -68,6 +68,10 @@ def test_python_checks_storyboard_source_and_storyboard(original, source):
     data = delivery.read_bytes()
     with pytest.raises(ValueError, match="separate output"):
         export.export_preview_png(project, 0, delivery)
+    hidden = delivery.parent / "new" / ".." / delivery.name
+    with pytest.raises(ValueError, match="output"):
+        export.export_preview_png(project, 0, hidden)
+    assert not (delivery.parent / "new").exists()
     assert delivery.read_bytes() == data
 
 
